@@ -5,52 +5,74 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardOpenOption;
+import java.util.Objects;
+import java.util.regex.Pattern;
 
 @Component
 public class OutputHandler {
 
+    public enum Artifact {
+        PROBLEM("problem.txt"),
+        COMPUTE("compute.txt"),
+        PREPROCESSING("preprocessing.txt"),
+        PIPELINE("pipeline.txt"),
+        CODE("code.txt"),
+        METRICS("metrics.txt"),
+        ERROR("error.txt");
+
+        private final String fileName;
+
+        Artifact(String fileName) {
+            this.fileName = fileName;
+        }
+    }
+
     private static final Logger log = LoggerFactory.getLogger(OutputHandler.class);
+    private static final Pattern CONVERSATION_ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]{0,127}");
+    private final Path root;
 
+    public OutputHandler() {
+        this(Paths.get("specifications"));
+    }
 
-    public void saveResponseToFile(String conversationId, String response) {
-        String fileName = "specifications/spec_" + conversationId + ".txt";  // Save as .txt or .json if it's structured
-        Path filePath = Paths.get(fileName);
+    OutputHandler(Path root) {
+        this.root = root.toAbsolutePath().normalize();
+    }
 
+    public void saveArtifact(String conversationId, Artifact artifact, String content) {
+        Path path = artifactPath(conversationId, artifact);
+        Objects.requireNonNull(content, "Artifact content is required");
         try {
-            Files.createDirectories(filePath.getParent());  // Ensure a 'specifications' directory exists
-            Files.writeString(filePath, response, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
-            log.info("Saved AI response to {}", filePath.toAbsolutePath());
+            Files.createDirectories(path.getParent());
+            Files.writeString(path, content, StandardCharsets.UTF_8);
+            log.info("Saved {} artifact for conversation {}", artifact, conversationId);
         } catch (IOException e) {
-            log.error("Failed to save AI response", e);
+            throw new UncheckedIOException("Failed to save " + artifact + " for conversation " + conversationId, e);
         }
     }
 
-    public void generatePythonCode(String conversationId, String response) {
-        String fileName = "Gen/"+ conversationId + ".py";  // Save as .txt or .json if it's structured
-        Path filePath = Paths.get(fileName);
-
-        try {
-            Files.createDirectories(filePath.getParent());  // Ensure a 'specifications' directory exists
-            Files.writeString(filePath, response, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
-            log.info("Saved AI response to {}", filePath.toAbsolutePath());
-        } catch (IOException e) {
-            log.error("Failed to save AI response", e);
+    public String loadArtifact(String conversationId, Artifact artifact) throws IOException {
+        Path path = artifactPath(conversationId, artifact);
+        if (!Files.isRegularFile(path)) {
+            throw new IOException("Missing " + artifact + " artifact for conversation " + conversationId);
         }
+        return Files.readString(path, StandardCharsets.UTF_8);
     }
 
-    /**
-     * Read a file from the filesystem rather than via Spring ResourceLoader.
-     */
-    public String readFile(String location) throws IOException {
-        Path filePath = Paths.get(location);
-        if (!Files.exists(filePath)) {
-            throw new IOException("File not found: " + filePath.toAbsolutePath());
+    private Path artifactPath(String conversationId, Artifact artifact) {
+        if (conversationId == null || !CONVERSATION_ID.matcher(conversationId).matches()) {
+            throw new IllegalArgumentException("Conversation ID must contain 1-128 letters, digits, hyphens or underscores, starting with a letter or digit");
         }
-        return Files.readString(filePath, StandardCharsets.UTF_8);
+        Objects.requireNonNull(artifact, "Artifact type is required");
+        Path path = root.resolve(conversationId).resolve(artifact.fileName).normalize();
+        if (!path.startsWith(root)) {
+            throw new IllegalArgumentException("Artifact path must stay inside the specification directory");
+        }
+        return path;
     }
 }
