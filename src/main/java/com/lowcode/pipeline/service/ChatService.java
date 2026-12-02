@@ -19,7 +19,6 @@ public class ChatService {
     private SystemMessage systemMessage;
     private OutputHandler outputHandler;
     private ChatOptions chatOptions;
-    private int counter = 0;
     private static final Logger log = LoggerFactory.getLogger(ChatService.class);
 
     public ChatService(ChatClient chatClient, SystemMessage systemMessage, OutputHandler outputHandler, ChatOptions chatOptions) {
@@ -88,14 +87,12 @@ public class ChatService {
                 Semi‑Structured Problem Definition:
                 {context}
                 
-                Begin by asking the first single question.
+                Continue the compute specification using this current problem definition and the conversation so far.
+                Ask only for information that is still missing.
                 """.replace("{context}", problemDefn);
 
-        userM = counter == 0 ? userM : message;
-        counter++;
-        log.info("Current User Message ={}", userM);
-
-        final String userMessage = userM;
+        final String userMessage = withUserMessage(userM, message);
+        log.info("Current User Message ={}", userMessage);
 
 
         var content = chatClient.prompt()
@@ -147,12 +144,8 @@ public class ChatService {
                 """;
 
 
-        String userM = message;
-
-        if (counter == 0) {
-            userM = userM1.replace("{problem}", problemDefn).replace("{compute}", compute);
-        }
-        counter++;
+        String userM = withUserMessage(
+                userM1.replace("{problem}", problemDefn).replace("{compute}", compute), message);
 
 
         var content = chatClient.prompt()
@@ -219,15 +212,10 @@ public class ChatService {
                 """;
 
 
-        String userM = message;
-
-        if (counter == 0) {
-            userM = userM1
-                    .replace("{problem}", problemDefn)
-                    .replace("{compute}", compute)
-                    .replace("{preprocessing}", preprocessing);
-        }
-        counter++;
+        String userM = withUserMessage(userM1
+                .replace("{problem}", problemDefn)
+                .replace("{compute}", compute)
+                .replace("{preprocessing}", preprocessing), message);
 
 
         var content = chatClient.prompt()
@@ -271,15 +259,10 @@ public class ChatService {
                 
                 """;
 
-        String userM = message;
-
-        if (counter == 0) {
-            userM = userM1
-                    .replace("{problem}", problemDefn)
-                    .replace("{compute}", compute)
-                    .replace("{pipeline}", pipeline);
-        }
-        counter++;
+        String userM = withUserMessage(userM1
+                .replace("{problem}", problemDefn)
+                .replace("{compute}", compute)
+                .replace("{pipeline}", pipeline), message);
 
 
         var content = chatClient.prompt()
@@ -332,16 +315,11 @@ public class ChatService {
                 
                 """;
 
-        String userM = message;
-
-        if (counter == 0) {
-            userM = userM1
-                    .replace("{code}", code)
-                    .replace("{problem}", problemDefn)
-                    .replace("{compute}", compute)
-                    .replace("{metrics}", metrics);
-        }
-        counter++;
+        String userM = withUserMessage(userM1
+                .replace("{code}", code)
+                .replace("{problem}", problemDefn)
+                .replace("{compute}", compute)
+                .replace("{metrics}", metrics), message);
 
 
 
@@ -460,16 +438,11 @@ public class ChatService {
                 
                 """;
 
-        String userM = message;
-
-        if (counter == 0) {
-            userM = userM1
-                    .replace("{code}", code)
-                    .replace("{problem}", problemDefn)
-                    .replace("{compute}", compute)
-                    .replace("{error}", error);
-        }
-        counter++;
+        String userM = withUserMessage(userM1
+                .replace("{code}", code)
+                .replace("{problem}", problemDefn)
+                .replace("{compute}", compute)
+                .replace("{error}", error), message);
 
 
         var content = chatClient.prompt()
@@ -490,6 +463,11 @@ public class ChatService {
 
         }
         return response.orElse("");
+    }
+
+    /** Reattach the current stage inputs on every turn, including the user's request. */
+    private static String withUserMessage(String context, String message) {
+        return context + "\nUser message:\n" + message;
     }
 
 }
