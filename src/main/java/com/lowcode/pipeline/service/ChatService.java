@@ -1,6 +1,7 @@
 package com.lowcode.pipeline.service;
 
 import com.lowcode.pipeline.util.OutputHandler;
+import com.lowcode.pipeline.util.OutputHandler.Artifact;
 import com.lowcode.pipeline.util.SystemMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -63,7 +64,7 @@ public class ChatService {
         // Save response to file and then create a configuration
         if (response.isPresent() && response.get().contains("Plain Text Summary")) {
             log.info("Saving a problem definition to file");
-            outputHandler.saveResponseToFile("problem_" + conversationId, response.get());
+            outputHandler.saveArtifact(conversationId, Artifact.PROBLEM, response.get());
         }
 
         return response.orElse("");
@@ -75,7 +76,7 @@ public class ChatService {
 
         String problemDefn = "";
         try {
-            problemDefn = outputHandler.readFile("specifications/problem_definition.txt");
+            problemDefn = outputHandler.loadArtifact(conversationId, Artifact.PROBLEM);
         } catch (IOException e) {
             log.error("Failed to read problem definition file", e);
             return "Failed to read problem definition file";
@@ -107,7 +108,7 @@ public class ChatService {
 
         if (response.isPresent() && response.get().contains("Compute Environment Specification")) {
             log.info("Saving compute and tooling specification to file");
-            outputHandler.saveResponseToFile("compute_" + conversationId, response.get());
+            outputHandler.saveArtifact(conversationId, Artifact.COMPUTE, response.get());
         }
         return response.orElse("");
     }
@@ -118,14 +119,14 @@ public class ChatService {
         String problemDefn = "";
         String compute = "";
         try {
-            problemDefn = outputHandler.readFile("specifications/problem_definition.txt");
+            problemDefn = outputHandler.loadArtifact(conversationId, Artifact.PROBLEM);
         } catch (IOException e) {
             log.error("Failed to read problem definition file", e);
             return "Failed to read problem definition file";
         }
 
         try {
-            compute = outputHandler.readFile("specifications/compute_specification.txt");
+            compute = outputHandler.loadArtifact(conversationId, Artifact.COMPUTE);
         } catch (IOException e) {
             log.error("Failed to read compute specification file", e);
             return "Failed to read compute specification file";
@@ -160,7 +161,7 @@ public class ChatService {
         // Save response to file and then create a configuration
         if (response.isPresent() && response.get().contains("Preprocessing and Augmentation Techniques")) {
             log.info("Saving generated preprocessing technique to a file");
-            outputHandler.saveResponseToFile("preprocessing_" + conversationId, response.get());
+            outputHandler.saveArtifact(conversationId, Artifact.PREPROCESSING, response.get());
 
         }
         return response.orElse("");
@@ -173,21 +174,21 @@ public class ChatService {
         String compute = "";
         String preprocessing = "";
         try {
-            problemDefn = outputHandler.readFile("specifications/problem_definition.txt");
+            problemDefn = outputHandler.loadArtifact(conversationId, Artifact.PROBLEM);
         } catch (IOException e) {
             log.error("Failed to read problem definition file", e);
             return "Failed to read problem definition file";
         }
 
         try {
-            compute = outputHandler.readFile("specifications/compute_specification.txt");
+            compute = outputHandler.loadArtifact(conversationId, Artifact.COMPUTE);
         } catch (IOException e) {
             log.error("Failed to read compute specification file", e);
             return "Failed to read compute specification file";
         }
 
         try {
-            preprocessing = outputHandler.readFile("specifications/preprocessing.txt");
+            preprocessing = outputHandler.loadArtifact(conversationId, Artifact.PREPROCESSING);
         } catch (IOException e) {
             log.error("Failed to read preprocessing file", e);
             return "Failed to read preprocessing file";
@@ -230,7 +231,7 @@ public class ChatService {
         // Save response to file and then create a configuration
         if (response.isPresent() && response.get().contains("Alternative AI Pipelines")) {
             log.info("Saving generated pipelines to file");
-            outputHandler.saveResponseToFile("pipeline_" + conversationId, response.get());
+            outputHandler.saveArtifact(conversationId, Artifact.PIPELINE, response.get());
 
         }
         return response.orElse("");
@@ -239,11 +240,11 @@ public class ChatService {
     public String codeGeneration(String conversationId, String message) throws IOException {
         log.info("Generating code in Chat ID ={}, message: {}", conversationId, message);
 
-        String problemDefn = outputHandler.readFile("specifications/problem_definition.txt");
+        String problemDefn = outputHandler.loadArtifact(conversationId, Artifact.PROBLEM);
 
-        String compute = outputHandler.readFile("specifications/compute_specification.txt");
+        String compute = outputHandler.loadArtifact(conversationId, Artifact.COMPUTE);
 
-        String pipeline = outputHandler.readFile("specifications/pipeline_generation.txt");
+        String pipeline = outputHandler.loadArtifact(conversationId, Artifact.PIPELINE);
 
 //        String preprocessing = outputHandler.readFile("specifications/preprocessing.txt");
 
@@ -279,7 +280,7 @@ public class ChatService {
         // Save response to file and then create a configuration
         if (response.isPresent() && response.get().contains("AI Implementation Code")) {
             log.info("Saving generated code to file");
-            outputHandler.saveResponseToFile("code" + conversationId, response.get());
+            outputHandler.saveArtifact(conversationId, Artifact.CODE, response.get());
 
         }
         return response.orElse("");
@@ -288,13 +289,13 @@ public class ChatService {
     public String refineCode(String conversationId, String message) throws IOException {
         log.info("Generating code in Chat ID ={}, message: {}", conversationId, message);
 
-        String problemDefn = outputHandler.readFile("specifications/problem_definition.txt");
+        String problemDefn = outputHandler.loadArtifact(conversationId, Artifact.PROBLEM);
 
-        String compute = outputHandler.readFile("specifications/compute_specification.txt");
+        String compute = outputHandler.loadArtifact(conversationId, Artifact.COMPUTE);
 
-        String code = outputHandler.readFile("specifications/code.txt");
+        String code = outputHandler.loadArtifact(conversationId, Artifact.CODE);
 
-        String metrics = outputHandler.readFile("specifications/metrics.txt");
+        String metrics = outputHandler.loadArtifact(conversationId, Artifact.METRICS);
 
         String userM1 = """
                 Here is a python code to train AI model:
@@ -341,7 +342,7 @@ public class ChatService {
         // Save response to file and then create a configuration
         if (response.isPresent() && response.get().contains("AI Implementation Code")) {
             log.info("Saving generated code to file");
-            outputHandler.saveResponseToFile("code_reviewed_1_" + conversationId, response.get());
+            outputHandler.saveArtifact(conversationId, Artifact.CODE, response.get());
 
         }
         return response.orElse("");
@@ -412,13 +413,13 @@ public class ChatService {
     public String fixError(String conversationId, String message) throws IOException {
         log.info("Fixing error in Chat ID ={}, message: {}", conversationId, message);
 
-        String problemDefn = outputHandler.readFile("specifications/problem_definition.txt");
+        String problemDefn = outputHandler.loadArtifact(conversationId, Artifact.PROBLEM);
 
-        String compute = outputHandler.readFile("specifications/compute_specification.txt");
+        String compute = outputHandler.loadArtifact(conversationId, Artifact.COMPUTE);
 
-        String code = outputHandler.readFile("specifications/code.txt");
+        String code = outputHandler.loadArtifact(conversationId, Artifact.CODE);
 
-        String error = outputHandler.readFile("specifications/error.txt");
+        String error = outputHandler.loadArtifact(conversationId, Artifact.ERROR);
 
         String userM1 = """
                 Here is a problem definition that can be solved by an AI:
@@ -459,7 +460,7 @@ public class ChatService {
         // Save response to file and then create a configuration
         if (response.isPresent() && response.get().contains("AI Implementation Code")) {
             log.info("Saving fixed error code to file");
-            outputHandler.saveResponseToFile("fix_error_" + conversationId, response.get());
+            outputHandler.saveArtifact(conversationId, Artifact.CODE, response.get());
 
         }
         return response.orElse("");
