@@ -2,6 +2,7 @@ package com.lowcode.pipeline.service;
 
 import com.lowcode.pipeline.ui.request.ChatType;
 import com.lowcode.pipeline.util.OutputHandler;
+import com.lowcode.pipeline.util.OutputHandler.Artifact;
 import com.lowcode.pipeline.util.SystemMessage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -70,8 +71,8 @@ class ChatServiceTest {
         send(stage, "conversation-a", "Follow-up request for " + stage);
 
         List<String> prompts = userPrompts(2);
-        assertIncludesStageInputs(stage, prompts.get(0));
-        assertIncludesStageInputs(stage, prompts.get(1));
+        assertIncludesStageInputs(stage, "conversation-a", prompts.get(0));
+        assertIncludesStageInputs(stage, "conversation-a", prompts.get(1));
         assertTrue(prompts.get(0).contains("First request for " + stage));
         assertTrue(prompts.get(1).contains("Follow-up request for " + stage));
         verify(advisor, times(2)).param(ChatMemory.CONVERSATION_ID, "conversation-a");
@@ -85,7 +86,7 @@ class ChatServiceTest {
         send(stage, "conversation-b", "Request from B");
 
         List<String> prompts = userPrompts(2);
-        assertIncludesStageInputs(stage, prompts.get(1));
+        assertIncludesStageInputs(stage, "conversation-b", prompts.get(1));
         assertTrue(prompts.get(1).contains("Request from B"));
         assertFalse(prompts.get(1).contains("Request from A"));
         verify(advisor).param(ChatMemory.CONVERSATION_ID, "conversation-a");
@@ -100,16 +101,16 @@ class ChatServiceTest {
         send(ChatType.CODE_GENERATION, "conversation-a", "Generate code");
 
         List<String> prompts = userPrompts(3);
-        assertIncludesStageInputs(ChatType.COMPUTE_SPECIFICATION, prompts.get(0));
-        assertIncludesStageInputs(ChatType.PIPELINE_SPECIFICATION, prompts.get(1));
-        assertIncludesStageInputs(ChatType.CODE_GENERATION, prompts.get(2));
+        assertIncludesStageInputs(ChatType.COMPUTE_SPECIFICATION, "conversation-a", prompts.get(0));
+        assertIncludesStageInputs(ChatType.PIPELINE_SPECIFICATION, "conversation-a", prompts.get(1));
+        assertIncludesStageInputs(ChatType.CODE_GENERATION, "conversation-a", prompts.get(2));
         assertTrue(prompts.get(1).contains("Propose pipelines"));
         assertTrue(prompts.get(2).contains("Generate code"));
     }
 
     @Test
     void subsequentTurnsUseUpdatedInputs() throws IOException {
-        when(outputHandler.readFile("specifications/problem_definition.txt"))
+        when(outputHandler.loadArtifact("conversation-a", Artifact.PROBLEM))
                 .thenReturn("PROBLEM_REVISION_ONE", "PROBLEM_REVISION_TWO");
 
         send(ChatType.COMPUTE_SPECIFICATION, "conversation-a", "Initial request");
@@ -133,13 +134,40 @@ class ChatServiceTest {
         send(ChatType.COMPUTE_SPECIFICATION, "conversation-a", "Retry request");
 
         String retryPrompt = userPrompts(2).get(1);
-        assertIncludesStageInputs(ChatType.COMPUTE_SPECIFICATION, retryPrompt);
+        assertIncludesStageInputs(ChatType.COMPUTE_SPECIFICATION, "conversation-a", retryPrompt);
         assertTrue(retryPrompt.contains("Retry request"));
     }
 
+    @ParameterizedTest
+    @EnumSource(ChatType.class)
+    void savesCompletedOutputForTheSameConversation(ChatType stage) throws IOException {
+        if (stage != ChatType.PROBLEM_DEFINITION) {
+            stubStageInputs();
+        }
+        String completed = switch (stage) {
+            case PROBLEM_DEFINITION -> "Plain Text Summary";
+            case COMPUTE_SPECIFICATION -> "Compute Environment Specification";
+            case PREPROCESSING -> "Preprocessing and Augmentation Techniques";
+            case PIPELINE_SPECIFICATION -> "Alternative AI Pipelines";
+            default -> "AI Implementation Code";
+        };
+        Artifact artifact = switch (stage) {
+            case PROBLEM_DEFINITION -> Artifact.PROBLEM;
+            case COMPUTE_SPECIFICATION -> Artifact.COMPUTE;
+            case PREPROCESSING -> Artifact.PREPROCESSING;
+            case PIPELINE_SPECIFICATION -> Artifact.PIPELINE;
+            default -> Artifact.CODE;
+        };
+        when(response.content()).thenReturn(completed);
+
+        send(stage, "conversation-a", "Complete this stage");
+
+        verify(outputHandler).saveArtifact("conversation-a", artifact, completed);
+    }
+
     private void stubStageInputs() throws IOException {
-        when(outputHandler.readFile(anyString())).thenAnswer(invocation ->
-                "CURRENT_INPUT:" + invocation.getArgument(0));
+        when(outputHandler.loadArtifact(anyString(), any(Artifact.class))).thenAnswer(invocation ->
+                "CURRENT_INPUT:" + invocation.getArgument(0) + ":" + invocation.getArgument(1));
     }
 
     private void send(ChatType stage, String conversationId, String message) throws IOException {
@@ -161,19 +189,19 @@ class ChatServiceTest {
         return captor.getAllValues();
     }
 
-    private void assertIncludesStageInputs(ChatType stage, String prompt) {
-        List<String> files = switch (stage) {
-            case COMPUTE_SPECIFICATION -> List.of("problem_definition");
-            case PREPROCESSING -> List.of("problem_definition", "compute_specification");
-            case PIPELINE_SPECIFICATION -> List.of("problem_definition", "compute_specification", "preprocessing");
-            case CODE_GENERATION -> List.of("problem_definition", "compute_specification", "pipeline_generation");
-            case REFINE_CODE -> List.of("problem_definition", "compute_specification", "code", "metrics");
-            case FIX_ERROR -> List.of("problem_definition", "compute_specification", "code", "error");
+    private void assertIncludesStageInputs(ChatType stage, String conversationId, String prompt) {
+        List<Artifact> artifacts = switch (stage) {
+            case COMPUTE_SPECIFICATION -> List.of(Artifact.PROBLEM);
+            case PREPROCESSING -> List.of(Artifact.PROBLEM, Artifact.COMPUTE);
+            case PIPELINE_SPECIFICATION -> List.of(Artifact.PROBLEM, Artifact.COMPUTE, Artifact.PREPROCESSING);
+            case CODE_GENERATION -> List.of(Artifact.PROBLEM, Artifact.COMPUTE, Artifact.PIPELINE);
+            case REFINE_CODE -> List.of(Artifact.PROBLEM, Artifact.COMPUTE, Artifact.CODE, Artifact.METRICS);
+            case FIX_ERROR -> List.of(Artifact.PROBLEM, Artifact.COMPUTE, Artifact.CODE, Artifact.ERROR);
             default -> throw new IllegalArgumentException("Stage does not load upstream inputs: " + stage);
         };
-        for (String file : files) {
-            assertTrue(prompt.contains("CURRENT_INPUT:specifications/" + file + ".txt"),
-                    () -> stage + " is missing " + file);
+        for (Artifact artifact : artifacts) {
+            assertTrue(prompt.contains("CURRENT_INPUT:" + conversationId + ":" + artifact),
+                    () -> stage + " is missing " + artifact + " for " + conversationId);
         }
     }
 }
